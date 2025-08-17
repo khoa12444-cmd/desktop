@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Kiểm tra sức khỏe cho Ba</title>
+<style>
+  :root{--bg:#0b1220;--card:#0f172a;--muted:#94a3b8;--text:#e5e7eb;--accent:#22d3ee}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;background:linear-gradient(180deg,#07101b,#0b1220);color:var(--text);padding:24px}
+  .box{max-width:920px;margin:0 auto;background:linear-gradient(180deg,#07101b,#0f172a);border:1px solid #1f2937;border-radius:12px;padding:18px;box-shadow:0 8px 30px #0008}
+  h1{margin:0 0 12px;font-size:20px}
+  .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
+  .card{background:#071828;padding:12px;border-radius:10px;border:1px solid #21303a}
+  .span6{grid-column:span 6}
+  label{display:block;margin:8px 0 4px;color:var(--muted);font-size:13px}
+  input,select,textarea,button{width:100%;padding:10px;border-radius:8px;border:1px solid #22313a;background:#07101a;color:var(--text);outline:none}
+  .btn-row{display:flex;gap:8px;margin-top:10px}
+  button.primary{background:linear-gradient(90deg,#06b6d4,#22d3ee);color:#022; border:0}
+  .muted{color:var(--muted);font-size:13px}
+  table{width:100%;border-collapse:collapse;margin-top:10px}
+  th,td{border:1px solid #23323a;padding:6px;text-align:left;font-size:13px}
+  .note{font-size:12px;color:var(--muted);margin-top:8px}
+  @media(max-width:800px){.span6{grid-column:span 12}}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>🩺 Kiểm tra sức khỏe cho Ba — Mẫu đơn giản</h1>
+  <div class="grid">
+    <div class="card span6">
+      <label>Họ tên</label><input id="name" placeholder="VD: Nguyễn Văn A" />
+      <label>Tuổi</label><input id="age" type="number" min="0" max="120" />
+      <label>Chiều cao (cm)</label><input id="height" type="number" min="50" max="250" />
+      <label>Cân nặng (kg)</label><input id="weight" type="number" min="10" max="300" />
+    </div>
+
+    <div class="card span6">
+      <label>Huyết áp (SBP)</label><input id="sbp" type="number" min="30" max="300" placeholder="VD: 130" />
+      <label>Huyết áp (DBP)</label><input id="dbp" type="number" min="30" max="200" placeholder="VD: 85" />
+      <label>Nhịp tim (bpm)</label><input id="hr" type="number" min="20" max="220" placeholder="VD: 78" />
+      <label>Đường huyết đói (mg/dL)</label><input id="glu" type="number" min="20" max="600" placeholder="VD: 110" />
+    </div>
+
+    <div class="card span6">
+      <label>Triệu chứng (ghi ngắn)</label>
+      <textarea id="sym" rows="4" placeholder="Ví dụ: ho, khó thở, đau ngực..."></textarea>
+      <div class="btn-row">
+        <button class="primary" id="eval">Đánh giá</button>
+        <button id="saveLocal">Lưu form</button>
+      </div>
+      <div class="note">Dữ liệu chỉ lưu trên trình duyệt của bạn (localStorage).</div>
+    </div>
+
+    <div class="card span6">
+      <div id="alerts"></div>
+      <div id="resultArea" class="muted"></div>
+      <div style="margin-top:8px" class="btn-row">
+        <button id="addHistory">Thêm vào lịch sử</button>
+        <button id="exportCsv">Xuất CSV</button>
+      </div>
+    </div>
+
+    <div class="card span12">
+      <h3 style="margin:0 0 8px">Lịch sử (lưu cục bộ)</h3>
+      <table id="historyTable">
+        <thead><tr><th>Thời gian</th><th>Tên</th><th>Tuổi</th><th>SBP/DBP</th><th>HR</th><th>BMI</th><th>Ghi chú</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+function $(id){return document.getElementById(id)}
+function num(id){const v=$(id).value; return v===''?null: Number(v)}
+
+function classifyBMI(h, w){
+  if(!h||!w) return {bmi:null, note:'Chưa đủ dữ liệu'}
+  const m=h/100, bmi= +(w/(m*m)).toFixed(1)
+  let note='Bình thường'; if(bmi<18.5) note='Thiếu cân'; else if(bmi<23) note='Bình thường (châu Á)'; else if(bmi<25) note='Thừa cân (nhẹ)'; else if(bmi<30) note='Béo phì độ I'; else note='Béo phì độ II+'
+  return {bmi,note}
+}
+function classifyBP(sbp,dbp){
+  if(!sbp||!dbp) return {cat:null}
+  if(sbp>=180||dbp>=120) return {cat:'Khẩn cấp (≥180/≥120)'}
+  if(sbp>=140||dbp>=90) return {cat:'Tăng huyết áp'}
+  if(sbp>=130||dbp>=80) return {cat:'Tiền tăng huyết áp'}
+  return {cat:'Bình thường'}
+}
+
+function redFlags(sym, temp, spo2, sbp, dbp){
+  const flags=[]
+  if(sym?.toLowerCase().includes('đau ngực')) flags.push('Đau ngực')
+  if(sym?.toLowerCase().includes('khó thở')) flags.push('Khó thở')
+  if(sbp>=180||dbp>=120) flags.push('Huyết áp rất cao')
+  return flags
+}
+
+function evaluate(){
+  const name=$('name').value||'Ba', age=num('age'), h=num('height'), w=num('weight')
+  const sbp=num('sbp'), dbp=num('dbp'), hr=num('hr'), glu=num('glu'), sym=$('sym').value
+  const bmiObj=classifyBMI(h,w), bpObj=classifyBP(sbp,dbp)
+  const flags=redFlags(sym,null,null,sbp,dbp)
+
+  let alerts=$('alerts'); alerts.innerHTML=''
+  if(flags.length){ alerts.innerHTML='<div style=\"background:#7f1d1d;padding:8px;border-radius:8px\">🚑 Cảnh báo: '+flags.join('; ') +'. Nếu có dấu hiệu nặng, gọi 115.</div>' }
+  const resultText = []
+  resultText.push('Họ tên: '+name)
+  if(age) resultText.push('Tuổi: '+age)
+  if(bmiObj.bmi) resultText.push('BMI: '+bmiObj.bmi+' ('+bmiObj.note+')')
+  if(bpObj.cat) resultText.push('Huyết áp: '+(sbp||'')+'/'+(dbp||'')+' — '+bpObj.cat)
+  if(hr) resultText.push('Nhịp tim: '+hr+' bpm')
+  if(glu) resultText.push('Đường huyết đói: '+glu+' mg/dL')
+  if(sym) resultText.push('Triệu chứng: '+sym)
+  $('resultArea').innerHTML = resultText.map(x=>'<div>'+x+'</div>').join('')
+
+  return {name, age, sbp, dbp, hr, glu, bmi: bmiObj.bmi, note: sym, bpCat: bpObj.cat||''}
+}
+
+$('eval').addEventListener('click', evaluate)
+
+// local single form save/load
+$('saveLocal').addEventListener('click', function(){
+  const payload={ name:$('name').value, age:$('age').value, height:$('height').value, weight:$('weight').value,
+    sbp:$('sbp').value, dbp:$('dbp').value, hr:$('hr').value, glu:$('glu').value, sym:$('sym').value }
+  localStorage.setItem('health_form_ba', JSON.stringify(payload))
+  alert('Đã lưu form vào trình duyệt (chỉ lưu cục bộ).')
+})
+$('addHistory').addEventListener('click', function(){
+  const entry=evaluate(); const hist = JSON.parse(localStorage.getItem('health_hist_ba')||'[]')
+  entry.ts = new Date().toISOString(); hist.unshift(entry); localStorage.setItem('health_hist_ba', JSON.stringify(hist)); renderHistory()
+})
+function renderHistory(){
+  const hist = JSON.parse(localStorage.getItem('health_hist_ba')||'[]'); const tbody=document.querySelector('#historyTable tbody'); tbody.innerHTML=''
+  hist.forEach(h=>{
+    const tr=document.createElement('tr')
+    tr.innerHTML=`<td>${new Date(h.ts).toLocaleString()}</td><td>${h.name||''}</td><td>${h.age||''}</td><td>${h.sbp||''}/${h.dbp||''}</td><td>${h.hr||''}</td><td>${h.bmi||''}</td><td>${(h.note||'').replace(/\n/g,' ')}</td>`
+    tbody.appendChild(tr)
+  })
+}
+renderHistory()
+
+// export CSV
+$('exportCsv').addEventListener('click', function(){
+  const hist = JSON.parse(localStorage.getItem('health_hist_ba')||'[]'); if(!hist.length){ alert('Chưa có dữ liệu lịch sử.'); return }
+  const rows=[['Thời gian','Tên','Tuổi','SBP','DBP','HR','BMI','Ghi chú']]
+  hist.forEach(h=> rows.push([h.ts,h.name||'',h.age||'',h.sbp||'',h.dbp||'',h.hr||'',h.bmi||'',(h.note||'').replace(/\n/g,' ')]))
+  const csv = rows.map(r=> r.map(c=>'\"'+(c===null||c===undefined?'':String(c)).replace(/\"/g,'\"\"')+'\"').join(',')).join('\n')
+  const blob = new Blob(['\uFEFF'+csv], { type: 'text/csv;charset=utf-8;' })
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='lich_su_suckhoe_ba.csv'; a.click(); URL.revokeObjectURL(a.href)
+})
+
+</script>
+</body>
+</html>
